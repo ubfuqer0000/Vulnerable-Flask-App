@@ -6,17 +6,22 @@ on:
 
 jobs: 
   build: 
-    runs-on: ubuntu-18.04
+    runs-on: ubuntu-24.04
     steps: 
-      - uses: actions/checkout@v2
-      - name: Setup Python 3.7.10
-        uses: actions/setup-python@v1
+      - uses: actions/checkout@v4
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
         with: 
-          python-version: 3.7.10
+          python-version: '3.12'
       - name: Install python deps
         run: |
-          python -m pip install --upgrade pip
-          pip install requests python-owasp-zap-v2.4
+          python -m pip install --only-binary=:all: --upgrade pip==26.3.1
+          python -m pip install --only-binary=:all: requests==2.34.2 python-owasp-zap-v2.4==0.1.0
+      - name: Set test admin password
+        run: |
+          password="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          echo "::add-mask::$password"
+          echo "ADMIN_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Get working directory
         run: echo $(PWD)
       - name: Build Image
@@ -25,11 +30,11 @@ jobs:
         run: |
           mkdir -p ./zap
           cd ./zap
-          wget -N https://github.com/zaproxy/zaproxy/releases/download/v2.9.0/ZAP_2.9.0_Linux.tar.gz
+          wget --https-only https://github.com/zaproxy/zaproxy/releases/download/v2.9.0/ZAP_2.9.0_Linux.tar.gz
           tar -zxvf ZAP_2.9.0_Linux.tar.gz
           rm ZAP_2.9.0_Linux.tar.gz
           cd ZAP_2.9.0/plugin
-          wget https://github.com/zaproxy/zap-extensions/releases/download/exportreport-v6/exportreport-alpha-6.zap
+          wget --https-only https://github.com/zaproxy/zap-extensions/releases/download/exportreport-v6/exportreport-alpha-6.zap
           echo 'export PATH_ZAP_SH=./zap/ZAP_2.9.0/zap.sh' >> ~/.bashrc
           echo 'export ZAP_PORT=8090' >> ~/.bashrc
           echo 'sh -c "$PATH_ZAP_SH -daemon -host 0.0.0.0 -port $ZAP_PORT -configfile ./zap/ZAP_2.9.0/conf" > /dev/null & ' > start-zap
@@ -42,19 +47,17 @@ jobs:
           chmod +x stop-zap
           echo $pwd
       - name: Run Docker Container
-        run: docker run -d -p 5050:5050 vulnerable-app
+        run: docker run -d -p 5050:5050 -e ADMIN_PASSWORD="$ADMIN_PASSWORD" vulnerable-app
       - name: Run ZAP Daemon
         run: ./zap/ZAP_2.9.0/zap.sh -daemon -host 0.0.0.0 -port 8090 -config api.addrs.addr.name=".*" -config api.addrs.addr.regex=true -config api.disablekey=true > /dev/null &
       - name: Sleep for a bit
-        uses: jakejarvis/wait-action@master
-        with:
-          time: '20s'
+        run: sleep 20
       - name: Run Test Automation with ZAP
         run: |
           cd ./tests/
           python e2e_zap.py
       - name: "Upload Report"
-        uses: actions/upload-artifact@v1
+        uses: actions/upload-artifact@v4
         with:
           name: zap-scan-report
           path: ./tests/zap-report.json

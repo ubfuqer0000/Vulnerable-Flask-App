@@ -1,12 +1,11 @@
-FROM python:2.7.14-jessie
+FROM python:3.12-slim-bookworm
 
 WORKDIR /apps/
 
 COPY app/ /apps/
 
-WORKDIR /apps/
-
-RUN pip install -U pip setuptools && pip install -r /apps/requirements.txt
+RUN python -m pip install --no-cache-dir --only-binary=:all: --upgrade pip==26.3.1 setuptools==84.2.1 \
+    && python -m pip install --no-cache-dir --only-binary=:all: -r /apps/requirements.txt
 
 EXPOSE 5050
 
